@@ -1,5 +1,5 @@
 #!/bin/bash
-# Собирает NoSleep.app рядом с этим скриптом.
+# Собирает NoSleep.app рядом с этим скриптом. / Build NoSleep.app beside this script
 set -euo pipefail
 cd "$(dirname "$0")"
 A=NoSleep.app

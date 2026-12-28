@@ -4,11 +4,11 @@ import IOKit.ps
 import IOKit.pwr_mgt
 import ServiceManagement
 
-// Правило sudo, разрешающее без пароля ровно две команды: включить и выключить запрет сна.
+// Правило sudo, разрешающее без пароля ровно две команды: включить и выключить запрет сна. / Allow exactly two sleep toggles without a password
 let rulePath = "/etc/sudoers.d/no-sleep"
 let lowBattery = 10
 
-// MARK: - Состояние системы
+// MARK: - Состояние системы / System state
 
 func powerFlag(_ key: String) -> Bool {
     let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
@@ -21,7 +21,7 @@ func powerFlag(_ key: String) -> Bool {
 func isSleepDisabled() -> Bool { powerFlag("SleepDisabled") }
 func isLidClosed() -> Bool { powerFlag("AppleClamshellState") }
 
-/// Процент заряда, если Mac работает от батареи; nil — если от сети.
+/// Процент заряда, если Mac работает от батареи; nil — если от сети. / Battery percentage or nil on AC power
 func batteryPercentOnBattery() -> Int? {
     guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
           let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
@@ -38,7 +38,7 @@ func batteryPercentOnBattery() -> Int? {
 
 func hasRule() -> Bool { FileManager.default.fileExists(atPath: rulePath) }
 
-// MARK: - Команды
+// MARK: - Команды / Commands
 
 @discardableResult
 func run(_ path: String, _ args: [String]) -> Bool {
@@ -52,7 +52,7 @@ func run(_ path: String, _ args: [String]) -> Bool {
     return p.terminationStatus == 0
 }
 
-/// Выполняет команду от администратора через системное окно пароля.
+/// Выполняет команду от администратора через системное окно пароля. / Request administrator approval in the system dialog
 func runAsAdmin(_ command: String, prompt: String) -> Bool {
     run("/usr/bin/osascript", [
         "-e", "on run argv",
@@ -70,14 +70,14 @@ func setSleepDisabled(_ on: Bool, mayAsk: Bool) {
 
 func installRule() -> Bool {
     let rule = "#\(getuid()) ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"
-    // Файл проверяется visudo до установки, чтобы не сломать sudo.
+    // Файл проверяется visudo до установки, чтобы не сломать sudo. / Validate with visudo before installation
     return runAsAdmin("""
         t=$(/usr/bin/mktemp) && /usr/bin/printf '%s\\n' '\(rule)' > "$t" && /usr/sbin/visudo -cf "$t" \
         && /bin/mkdir -p /etc/sudoers.d && /usr/bin/install -m 0440 -o root -g wheel "$t" \(rulePath); r=$?; /bin/rm -f "$t"; exit $r
         """, prompt: "«Не спать» хочет переключать сон без пароля.")
 }
 
-// MARK: - Интерфейс
+// MARK: - Интерфейс / User interface
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -130,7 +130,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ruleItem.isEnabled = !busy
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         screenItem.state = keepScreen ? .on : .off
-        // При закрытой крышке запрет снимается, чтобы экран мог заблокироваться как обычно.
+        // При закрытой крышке запрет снимается, чтобы экран мог заблокироваться как обычно. / Release the assertion on lid close so the screen can lock
         holdScreen(on && keepScreen && !isLidClosed())
         let text = on ? "Не спать: включено" : "Не спать: выключено"
         let image = NSImage(systemSymbolName: on ? "cup.and.saucer.fill" : "moon.zzz", accessibilityDescription: text)
@@ -139,7 +139,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.toolTip = text
     }
 
-    /// Запрещает заставку и гашение экрана от бездействия; пароль и права не нужны.
+    /// Запрещает заставку и гашение экрана от бездействия; пароль и права не нужны. / Prevent idle screen saver and display sleep without privileges
     func holdScreen(_ hold: Bool) {
         if hold, screenAssertion == nil {
             var id = IOPMAssertionID(0)
@@ -168,7 +168,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// При почти пустой батарее возвращает обычный сон (возможно только с правилом «без пароля»).
+    /// При почти пустой батарее возвращает обычный сон (возможно только с правилом «без пароля»). / Restore sleep on low battery when passwordless switching is enabled
     func tick() {
         refresh()
         guard isSleepDisabled(), hasRule(), let p = batteryPercentOnBattery(), p <= lowBattery else { return }
@@ -203,7 +203,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
-    /// Выход сначала возвращает обычный сон; если пароль отменили, программа остаётся.
+    /// Выход сначала возвращает обычный сон; если пароль отменили, программа остаётся. / Restore sleep before quitting and stay open if authentication is cancelled
     @objc func quitApp() {
         guard isSleepDisabled() else { return NSApp.terminate(nil) }
         work({ setSleepDisabled(false, mayAsk: true) }) {
